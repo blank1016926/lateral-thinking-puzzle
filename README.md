@@ -84,18 +84,18 @@ AI 없이 진행자가 진상을 몰래 보고 버튼으로 답하는 오프라�
 
 ```mermaid
 flowchart LR
-    U["🧑 플레이어<br/>(브라우저)"] -->|"질문 / 추측"| J["/api/judge"]
-    J -->|"프롬프트 + 진상"| AI[("Gemini API<br/>또는 Claude API")]
+    U["플레이어 (브라우저)"] -->|"질문 / 추측"| J["API: judge"]
+    J -->|"프롬프트 + 진상"| AI[("Gemini 또는 Claude API")]
     AI -->|"JSON 판정"| J
     J -->|"검증된 결과만"| U
 
-    U -->|"문제 제출"| P["/api/puzzles"]
+    U -->|"문제 제출"| P["API: puzzles"]
     P -->|"HSET pending"| R[("Upstash Redis")]
     U -->|"모두의 문제 조회"| P
     P -->|"HGETALL approved"| R
 
-    A["🛡️ 운영자<br/>/admin.html"] -->|"x-admin-key"| AD["/api/admin"]
-    AD -->|"승인: pending → approved<br/>거절 / 내리기"| R
+    A["운영자 (admin.html)"] -->|"x-admin-key"| AD["API: admin"]
+    AD -->|"승인 · 거절 · 내리기"| R
 ```
 
 **문제 승인 흐름**
@@ -103,9 +103,9 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     participant 사용자
-    participant API as /api/puzzles
+    participant API as API puzzles
     participant Redis
-    participant 운영자 as 운영자 (/admin.html)
+    participant 운영자 as 운영자 (admin.html)
     사용자->>API: POST 문제 제출
     API->>Redis: INCR 제출 횟수 (IP별, 1시간)
     API->>Redis: HSET stsoup:pending
