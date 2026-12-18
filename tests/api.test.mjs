@@ -44,10 +44,15 @@ const judge = (await import('../api/judge.js')).default;
 const puzzles = (await import('../api/puzzles.js')).default;
 const admin = (await import('../api/admin.js')).default;
 const stats = (await import('../api/stats.js')).default;
+const reveal = (await import('../api/reveal.js')).default;
+const feedback = (await import('../api/feedback.js')).default;
+const { PUZZLES } = await import('../api/_puzzles.js');
 
 const res = () => ({ code: 0, body: null, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } });
 const call = async (fn, req) => { const r = res(); await fn({ headers: {}, ...req }, r); return r; };
-const PUZ = { story: '이야기', answer: '진상' };
+const PUZ = { id: 'elev' };
+const SUB = { story: '이야기', answer: '진상' }; // 사용자가 보내는 새 문제
+const ELEV = PUZZLES.find((p) => p.id === 'elev');
 
 // ---- AI 진행자 ----
 test('judge: 질문을 판정해 verdict만 돌려준다', async () => {
@@ -57,15 +62,29 @@ test('judge: 질문을 판정해 verdict만 돌려준다', async () => {
   assert.match(lastAiUrl, /generativelanguage\.googleapis\.com/);
 });
 
-test('judge: AI가 JSON 앞뒤에 말을 붙여도 JSON만 뽑아낸다', async () => {
+test('judge: AI가 JSON 앞뒤에 말을 붙여도 JSON만 뽑아내고, 정답일 때만 진상을 준다', async () => {
   aiReply = '판정 결과입니다 {"result":"정답","comment":"좋아요"} 끝';
   const r = await call(judge, { method: 'POST', body: { type: 'guess', ...PUZ, guess: '추측' } });
-  assert.deepEqual(r.body, { result: '정답', comment: '좋아요' });
+  assert.deepEqual(r.body, { result: '정답', comment: '좋아요', answer: ELEV.answer });
+  aiReply = '{"result":"아님","comment":"아쉬워요"}';
+  const r2 = await call(judge, { method: 'POST', body: { type: 'guess', ...PUZ, guess: '추측' } });
+  assert.equal(r2.body.answer, undefined);
+});
+
+test('judge: 브라우저가 보낸 진상은 무시하고 서버의 진상으로 판정한다', async () => {
+  let prompt = '';
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, opts) => { if (!url.startsWith('https://redis.test')) prompt = opts.body; return orig(url, opts); };
+  await call(judge, { method: 'POST', body: { type: 'ask', id: 'elev', answer: '가짜 진상', question: 'q' } });
+  globalThis.fetch = orig;
+  assert.ok(prompt.includes(JSON.stringify(ELEV.answer).slice(1, 20)));
+  assert.ok(!prompt.includes('가짜 진상'));
 });
 
 test('judge: 잘못된 요청과 AI 한도 초과를 구분한다', async () => {
   assert.equal((await call(judge, { method: 'GET' })).code, 405);
   assert.equal((await call(judge, { method: 'POST', body: { type: 'ask', ...PUZ } })).code, 400);
+  assert.equal((await call(judge, { method: 'POST', body: { type: 'ask', id: 'nope', question: 'q' } })).code, 404);
   aiStatus = 429;
   const r = await call(judge, { method: 'POST', body: { type: 'ask', ...PUZ, question: 'q' } });
   assert.equal(r.code, 429);
@@ -89,10 +108,10 @@ test('judge: 계속 붐비면 예비 모델까지 시도하고, 그래도 안 �
 
 // ---- 문제 제출 → 승인 흐름 ----
 test('puzzles: 제출한 문제는 승인 전까지 공개되지 않는다', async () => {
-  const sub = await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '1.1.1.1' }, body: { title: '제목', ...PUZ, level: '이상한값', hints: ['힌트', ''] } });
+  const sub = await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '1.1.1.1' }, body: { title: '제목', ...SUB, level: '이상한값', hints: ['힌트', ''] } });
   assert.equal(sub.code, 201);
   const pub = await call(puzzles, { method: 'GET' });
-  assert.equal(pub.body.puzzles.length, 0);
+  assert.equal(pub.body.puzzles.filter((p) => p.custom).length, 0);
 });
 
 test('admin: 비밀번호가 틀리면 거부한다', async () => {
@@ -101,7 +120,7 @@ test('admin: 비밀번호가 틀리면 거부한다', async () => {
 });
 
 test('admin: 승인하면 공개 목록에 올라가고, 입력값은 정리되고, IP는 노출되지 않는다', async () => {
-  await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '2.2.2.2' }, body: { title: '제목', ...PUZ, level: '이상한값', hints: ['힌트', ''] } });
+  await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '2.2.2.2' }, body: { title: '제목', ...SUB, level: '이상한값', hints: ['힌트', ''] } });
   const key = { 'x-admin-key': 'correct-horse-battery' };
   const list = await call(admin, { method: 'GET', headers: key });
   assert.equal(list.body.pending.length, 1);
@@ -111,17 +130,21 @@ test('admin: 승인하면 공개 목록에 올라가고, 입력값은 정리되�
   assert.equal(ok.code, 200);
 
   const pub = await call(puzzles, { method: 'GET' });
-  const [p] = pub.body.puzzles;
+  const p = pub.body.puzzles.find((x) => x.custom);
   assert.equal(p.title, '제목');
   assert.equal(p.level, '보통');          // 허용되지 않은 값은 기본값으로
-  assert.deepEqual(p.hints, ['힌트']);    // 빈 힌트 제거
+  assert.equal(p.hintCount, 1);           // 빈 힌트 제거, 내용은 비공개
+  assert.equal(p.answer, undefined);      // 진상 비공개
   assert.equal(p.ip, undefined);          // 제출자 IP 비공개
+  const stored = JSON.parse(hashes['stsoup:approved'][id]);
+  assert.deepEqual(stored.hints, ['힌트']);
+  assert.equal(stored.ip, undefined);
 });
 
 test('puzzles: 한 IP가 시간당 5개를 넘게 보내면 막는다', async () => {
   let last;
   for (let i = 0; i < 6; i++) {
-    last = await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '3.3.3.3' }, body: { title: 't', ...PUZ } });
+    last = await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '3.3.3.3' }, body: { title: 't', ...SUB } });
   }
   assert.equal(last.code, 429);
 });
@@ -170,12 +193,64 @@ test('stats: 한 IP가 시간당 120번을 넘게 보내면 막는다', async ()
   assert.equal(last.code, 429);
 });
 
-test('stats: 서버의 기본 문제 목록이 index.html의 문제 id와 같다', async () => {
+// ---- 진상 보호 ----
+test('index.html에는 진상과 힌트가 들어 있지 않다', async () => {
   const { readFile } = await import('node:fs/promises');
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const ids = [...html.matchAll(/\{id:'([a-z0-9]+)',title:/g)].map((m) => m[1]).sort();
-  const src = await readFile(new URL('../api/stats.js', import.meta.url), 'utf8');
-  const server = [...src.match(/BUILTIN = new Set\(\[([^\]]+)\]/)[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1]).sort();
-  assert.ok(ids.length >= 10);
-  assert.deepEqual(server, ids);
+  for (const p of PUZZLES) {
+    assert.ok(!html.includes(p.answer.slice(0, 15)), `진상 노출: ${p.id}`);
+    for (const h of p.hints) assert.ok(!html.includes(h), `힌트 노출: ${p.id}`);
+  }
+});
+
+test('puzzles: 목록에는 진상·힌트 내용 없이 힌트 개수만 내려간다', async () => {
+  hashes['stsoup:approved'] = { u9: JSON.stringify({ id: 'u9', title: 't', story: 's', answer: '비밀', hints: ['h'], level: '보통', mood: '가벼움' }) };
+  const r = await call(puzzles, { method: 'GET' });
+  assert.equal(r.body.puzzles.length, PUZZLES.length + 1);
+  for (const p of r.body.puzzles) {
+    assert.equal(p.answer, undefined);
+    assert.equal(p.hints, undefined);
+    assert.equal(typeof p.hintCount, 'number');
+  }
+  assert.equal(r.body.puzzles.at(-1).custom, true);
+});
+
+test('reveal: 힌트는 하나씩, 진상은 요청할 때만 준다', async () => {
+  const h0 = await call(reveal, { method: 'POST', body: { id: 'elev', kind: 'hint', index: 0 } });
+  assert.deepEqual(h0.body, { hint: ELEV.hints[0], index: 0, total: ELEV.hints.length });
+  assert.equal((await call(reveal, { method: 'POST', body: { id: 'elev', kind: 'hint', index: 99 } })).code, 400);
+  const a = await call(reveal, { method: 'POST', body: { id: 'elev', kind: 'answer' } });
+  assert.equal(a.body.answer, ELEV.answer);
+  assert.equal((await call(reveal, { method: 'POST', body: { id: 'nope', kind: 'answer' } })).code, 404);
+});
+
+test('reveal: 승인된 문제만 열리고 승인 대기 문제는 열리지 않는다', async () => {
+  hashes['stsoup:pending'] = { p1: JSON.stringify({ id: 'p1', answer: '대기' }) };
+  hashes['stsoup:approved'] = { a1: JSON.stringify({ id: 'a1', answer: '공개', hints: [] }) };
+  assert.equal((await call(reveal, { method: 'POST', body: { id: 'p1', kind: 'answer' } })).code, 404);
+  assert.equal((await call(reveal, { method: 'POST', body: { id: 'a1', kind: 'answer' } })).body.answer, '공개');
+});
+
+// ---- 문의·피드백 ----
+test('feedback: 저장되고, 관리자만 보고 확인/삭제할 수 있다', async () => {
+  const sent = await call(feedback, { method: 'POST', headers: { 'x-forwarded-for': '5.5.5.5' }, body: { kind: '버그 신고', message: '  화면이 이상해요  ', contact: 'me@test' } });
+  assert.equal(sent.code, 201);
+  assert.equal((await call(feedback, { method: 'POST', body: { message: '   ' } })).code, 400);
+
+  const key = { 'x-admin-key': 'correct-horse-battery' };
+  const list = await call(admin, { method: 'GET', headers: key });
+  const [f] = list.body.feedback;
+  assert.equal(f.message, '화면이 이상해요');
+  assert.equal(f.kind, '버그 신고');
+
+  await call(admin, { method: 'POST', headers: key, body: { action: 'fbDone', id: f.id } });
+  assert.equal((await call(admin, { method: 'GET', headers: key })).body.feedback[0].done, true);
+  await call(admin, { method: 'POST', headers: key, body: { action: 'fbDelete', id: f.id } });
+  assert.equal((await call(admin, { method: 'GET', headers: key })).body.feedback.length, 0);
+});
+
+test('feedback: 한 IP가 시간당 5개를 넘게 보내면 막는다', async () => {
+  let last;
+  for (let i = 0; i < 6; i++) last = await call(feedback, { method: 'POST', headers: { 'x-forwarded-for': '6.6.6.6' }, body: { message: 'hi' } });
+  assert.equal(last.code, 429);
 });

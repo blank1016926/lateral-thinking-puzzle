@@ -42,13 +42,15 @@ form.login button{flex:none;white-space:nowrap}
 .empty{color:var(--mute)}
 .msg{color:var(--mute);min-height:1.6em;margin:8px 0 0}
 .hide{display:none!important}
+.item.done{opacity:.55}
+.kind{background:var(--coral);color:#2a0d05}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <h1>문제 승인</h1>
-  <p>사람들이 보낸 문제를 확인하고, 승인하면 사이트의 “모두의 문제”에 올라가요. <a href="/" style="color:var(--foam)">게임으로 돌아가기</a></p>
+  <p>사람들이 보낸 문제를 확인하고, 승인하면 사이트의 “모두의 문제”에 올라가요. 문의·피드백도 여기서 확인해요. <a href="/" style="color:var(--foam)">게임으로 돌아가기</a></p>
 </div></header>
 <main class="wrap">
   <section id="loginView">
@@ -64,6 +66,8 @@ form.login button{flex:none;white-space:nowrap}
     <div class="list" id="pending"></div>
     <div class="bar" style="margin-top:28px"><h2>올라간 문제</h2><span class="count" id="aCount"></span></div>
     <div class="list" id="approved"></div>
+    <div class="bar" style="margin-top:28px"><h2>문의 · 피드백</h2><span class="count" id="fCount"></span></div>
+    <div class="list" id="feedback"></div>
     <p style="margin-top:24px"><button class="ghost" id="refresh">새로고침</button> <button class="ghost" id="logout">나가기</button></p>
     <p class="msg" id="adminMsg" role="status"></p>
   </section>
@@ -94,6 +98,13 @@ function card(p,mode){
       :`<button class="ghost" data-a="delete" data-id="${esc(p.id)}">목록에서 내리기</button>`}</div>
   </article>`;
 }
+function fcard(f){
+  return `<article class="item ${f.done?'done':''}">
+    <div class="tags"><span class="tag kind">${esc(f.kind)}</span>${f.name?`<span class="tag">${esc(f.name)}</span>`:''}${f.contact?`<span class="tag">연락처 · ${esc(f.contact)}</span>`:''}<span class="tag">${esc(when(f.createdAt))}</span>${f.done?'<span class="tag">확인함</span>':''}</div>
+    <div class="box">${esc(f.message)}</div>
+    <div class="actions"><button class="ghost" data-a="fbDone" data-id="${esc(f.id)}">${f.done?'확인 취소':'확인함으로 표시'}</button><button class="no" data-a="fbDelete" data-id="${esc(f.id)}">삭제</button></div>
+  </article>`;
+}
 async function load(){
   $('adminMsg').textContent='불러오는 중…';
   try{
@@ -102,6 +113,9 @@ async function load(){
     $('pending').innerHTML=j.pending.length?j.pending.map(p=>card(p,'pending')).join(''):'<p class="empty">대기 중인 문제가 없어요.</p>';
     $('approved').innerHTML=j.approved.length?j.approved.map(p=>card(p,'approved')).join(''):'<p class="empty">아직 올라간 문제가 없어요.</p>';
     $('pCount').textContent=`${j.pending.length}개`;$('aCount').textContent=`${j.approved.length}개`;
+    const fb=(j.feedback||[]).sort((x,y)=>(x.done?1:0)-(y.done?1:0)||(y.createdAt||0)-(x.createdAt||0));
+    $('feedback').innerHTML=fb.length?fb.map(fcard).join(''):'<p class="empty">받은 문의가 없어요.</p>';
+    $('fCount').textContent=`새 글 ${fb.filter(f=>!f.done).length}개 · 전체 ${fb.length}개`;
     $('adminMsg').textContent='';
   }catch(e){fail(e)}
 }

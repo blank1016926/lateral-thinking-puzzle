@@ -8,11 +8,11 @@
 // 이름, 질문 내용, IP는 저장하지 않아요.
 
 import { hasDb, redis, readBody, clientIp, APPROVED } from './_db.js';
+import { BUILTIN_IDS } from './_puzzles.js';
 
 const KEY = 'stsoup:stats';
 const PER_HOUR = 120;
-// index.html의 기본 문제 id와 같아야 해요.
-const BUILTIN = new Set(['turtle', 'elev', 'water', 'snow', 'birthday', 'twins', 'window', 'photo', 'parachute', 'ice', 'light']);
+const BUILTIN = BUILTIN_IDS; // 기본 문제 id는 api/_puzzles.js 한 곳에서만 관리
 const FIELDS = ['started', 'solved', 'gaveup', 'wrong', 'qSum', 'hSum', 'best', 'b1', 'b2', 'b3', 'b4'];
 
 const int = (v, max) => {

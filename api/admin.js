@@ -1,8 +1,9 @@
-// 관리자 전용: 대기 중인 문제 승인/거절, 올라간 문제 삭제
+// 관리자 전용: 대기 중인 문제 승인/거절, 올라간 문제 삭제, 문의·피드백 확인/삭제
 // 요청 헤더 x-admin-key 가 Vercel 환경 변수 ADMIN_PASSWORD 와 같아야 해요.
 
 import crypto from 'node:crypto';
 import { hasDb, redis, listHash, readBody, clientIp, PENDING, APPROVED } from './_db.js';
+import { FEEDBACK } from './feedback.js';
 
 function sameSecret(a, b) {
   const ha = crypto.createHash('sha256').update(String(a)).digest();
@@ -29,8 +30,8 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'GET') {
-      const [pending, approved] = await Promise.all([listHash(PENDING), listHash(APPROVED)]);
-      return res.status(200).json({ pending, approved });
+      const [pending, approved, feedback] = await Promise.all([listHash(PENDING), listHash(APPROVED), listHash(FEEDBACK)]);
+      return res.status(200).json({ pending, approved, feedback });
     }
 
     if (req.method === 'POST') {
@@ -50,6 +51,18 @@ export default async function handler(req, res) {
       }
       if (b.action === 'reject') {
         await redis('HDEL', PENDING, id);
+        return res.status(200).json({ ok: true });
+      }
+      if (b.action === 'fbDone') {
+        const raw = await redis('HGET', FEEDBACK, id);
+        if (!raw) return res.status(404).json({ error: 'not_found' });
+        const f = JSON.parse(raw);
+        f.done = !f.done;
+        await redis('HSET', FEEDBACK, id, JSON.stringify(f));
+        return res.status(200).json({ ok: true });
+      }
+      if (b.action === 'fbDelete') {
+        await redis('HDEL', FEEDBACK, id);
         return res.status(200).json({ ok: true });
       }
       if (b.action === 'delete') {

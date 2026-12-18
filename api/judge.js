@@ -3,6 +3,8 @@
 // GEMINI_API_KEY가 있으면 Gemini(무료 등급 가능), 없고 ANTHROPIC_API_KEY가 있으면 Claude를 씁니다.
 
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+import { findPuzzle } from './_puzzles.js';
+
 const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 const PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE || 20);
 
@@ -153,14 +155,17 @@ export default async function handler(req, res) {
   if (typeof b === 'string') {
     try { b = JSON.parse(b); } catch { b = null; }
   }
-  if (!b || !['ask', 'guess'].includes(b.type) || !b.story || !b.answer) {
-    return res.status(400).json({ error: 'bad_request' });
-  }
+  if (!b || !['ask', 'guess'].includes(b.type)) return res.status(400).json({ error: 'bad_request' });
   if (b.type === 'ask' && !String(b.question || '').trim()) return res.status(400).json({ error: 'bad_request' });
   if (b.type === 'guess' && !String(b.guess || '').trim()) return res.status(400).json({ error: 'bad_request' });
 
+  // 문제는 서버에 있는 것만 사용 — 브라우저가 보낸 이야기·진상은 받지 않아요.
+  const puzzle = await findPuzzle(b.id).catch(() => null);
+  if (!puzzle) return res.status(404).json({ error: 'not_found' });
+  const q = { ...b, story: puzzle.story, answer: puzzle.answer };
+
   try {
-    const prompt = b.type === 'ask' ? askPrompt(b) : guessPrompt(b);
+    const prompt = b.type === 'ask' ? askPrompt(q) : guessPrompt(q);
     let text;
     try {
       text = gemini ? await callGemini(gemini, prompt) : await callClaude(claude, prompt);
@@ -181,7 +186,9 @@ export default async function handler(req, res) {
         solved: out.solved === true,
       });
     }
-    return res.status(200).json({ result: clip(out.result, 10), comment: clip(out.comment, 60) });
+    const result = clip(out.result, 10);
+    // 정답을 맞혔을 때만 진상을 같이 보내 줘요.
+    return res.status(200).json({ result, comment: clip(out.comment, 60), ...(result === '정답' ? { answer: puzzle.answer } : {}) });
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: 'server_error' });

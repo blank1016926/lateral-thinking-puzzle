@@ -1,7 +1,8 @@
-// GET  /api/puzzles  → 승인된 "모두의 문제" 목록
+// GET  /api/puzzles  → 기본 문제 + 승인된 "모두의 문제" 목록 (진상·힌트 내용 제외)
 // POST /api/puzzles  → 새 문제 제출 (승인 대기열로 들어감)
 
 import { hasDb, redis, listHash, readBody, clientIp, PENDING, APPROVED } from './_db.js';
+import { PUZZLES, publicView } from './_puzzles.js';
 
 const MAX_PENDING = 200;
 const PER_HOUR = 5;
@@ -11,14 +12,15 @@ const MOODS = ['가벼움', '으스스'];
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
 
 export default async function handler(req, res) {
-  if (!hasDb()) return res.status(503).json({ error: 'no_db', puzzles: [] });
-
   try {
     if (req.method === 'GET') {
-      const puzzles = (await listHash(APPROVED)).map(({ ip, ...p }) => p);
+      const builtin = PUZZLES.map((p) => publicView(p));
+      const approved = hasDb() ? (await listHash(APPROVED)).map((p) => publicView(p, { custom: true })) : [];
       res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=60');
-      return res.status(200).json({ puzzles });
+      return res.status(200).json({ puzzles: [...builtin, ...approved] });
     }
+
+    if (!hasDb()) return res.status(503).json({ error: 'no_db' });
 
     if (req.method === 'POST') {
       // IP별 시간당 제출 제한 (Redis에 저장해서 서버가 여러 대여도 공유)
