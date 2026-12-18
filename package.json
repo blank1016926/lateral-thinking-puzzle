@@ -1,0 +1,10 @@
+{
+  "name": "lateral-thinking-puzzle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "수평적 사고 퍼즐 게임 (바다거북 수프)",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  }
+}
