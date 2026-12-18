@@ -233,6 +233,7 @@ form.ask input{flex:1}
 .make form{display:grid;gap:12px}
 .make label{display:grid;gap:6px;font-weight:500}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:480px){.row2{grid-template-columns:1fr}}
 .mine{display:grid;gap:8px;margin-top:16px}
 .mine div{display:flex;justify-content:space-between;gap:8px;align-items:center;background:var(--deep);border-radius:12px;padding:8px 12px}
 .mine button{min-height:36px;padding:0 12px}
