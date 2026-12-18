@@ -1,7 +1,9 @@
 // 바다거북 수프 AI 진행자 — Vercel 서버리스 함수
-// 브라우저에는 API 키가 절대 전달되지 않고, 이 함수만 Claude API를 호출합니다.
+// 브라우저에는 API 키가 절대 전달되지 않고, 이 함수만 AI API를 호출합니다.
+// GEMINI_API_KEY가 있으면 Gemini(무료 등급 가능), 없고 ANTHROPIC_API_KEY가 있으면 Claude를 씁니다.
 
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 const PER_MINUTE = Number(process.env.RATE_LIMIT_PER_MINUTE || 20);
 
 // 아주 단순한 IP별 요청 제한 (서버 인스턴스마다 따로 셉니다)
@@ -61,11 +63,48 @@ comment는 30자 이내 한국어. 정답이 아니면 comment에 진상의 내�
 JSON만 출력: {"result":"...","comment":"..."}`;
 }
 
+class RateLimited extends Error {}
+
+async function callGemini(key, prompt) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 1024 },
+    }),
+  });
+  if (r.status === 429) throw new RateLimited();
+  if (!r.ok) throw new Error(`Gemini API ${r.status}: ${await r.text()}`);
+  const data = await r.json();
+  return (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+}
+
+async function callClaude(key, prompt) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: CLAUDE_MODEL,
+      max_tokens: 300,
+      system: SYSTEM,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+  if (r.status === 429) throw new RateLimited();
+  if (!r.ok) throw new Error(`Claude API ${r.status}: ${await r.text()}`);
+  const data = await r.json();
+  return (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
 
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) return res.status(503).json({ error: 'no_key' });
+  const gemini = process.env.GEMINI_API_KEY;
+  const claude = process.env.ANTHROPIC_API_KEY;
+  if (!gemini && !claude) return res.status(503).json({ error: 'no_key' });
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
   if (limited(ip)) return res.status(429).json({ error: 'rate_limited' });
@@ -81,29 +120,15 @@ export default async function handler(req, res) {
   if (b.type === 'guess' && !String(b.guess || '').trim()) return res.status(400).json({ error: 'bad_request' });
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 300,
-        system: SYSTEM,
-        messages: [{ role: 'user', content: b.type === 'ask' ? askPrompt(b) : guessPrompt(b) }],
-      }),
-    });
-
-    if (r.status === 429) return res.status(429).json({ error: 'rate_limited' });
-    if (!r.ok) {
-      console.error('Claude API error', r.status, await r.text());
+    const prompt = b.type === 'ask' ? askPrompt(b) : guessPrompt(b);
+    let text;
+    try {
+      text = gemini ? await callGemini(gemini, prompt) : await callClaude(claude, prompt);
+    } catch (e) {
+      if (e instanceof RateLimited) return res.status(429).json({ error: 'rate_limited' });
+      console.error(e);
       return res.status(502).json({ error: 'upstream' });
     }
-
-    const data = await r.json();
-    const text = (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return res.status(502).json({ error: 'bad_output' });
 
