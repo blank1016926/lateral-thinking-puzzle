@@ -1,3 +1,5 @@
+<img src="favicon.svg" width="72" alt="">
+
 # 🐢 바다거북 수프 — AI가 진행하는 추리 게임
 
 > 이상한 이야기 뒤에 숨은 진짜 사연을 **예 / 아니오 질문만으로** 맞히는 수평적 사고 퍼즐(Lateral Thinking Puzzle) 웹 게임.
@@ -257,6 +259,7 @@ Content-Type: application/json
 ```
 ├── index.html          # 게임 화면 (UI · 상태 관리) — 진상·힌트 없음
 ├── admin.html          # 관리자 페이지 (문제 승인 · 문의 확인)
+├── favicon.svg · favicon.ico · apple-touch-icon.png   # 사이트 아이콘 (거북이 + 수프 그릇)
 ├── api/
 │   ├── _puzzles.js     # 기본 문제 데이터 + 공개용 필터 + id로 문제 찾기 (라우트 아님)
 │   ├── judge.js        # AI 진행자 (Gemini / Claude) — 문제 id 기반
