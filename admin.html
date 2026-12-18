@@ -88,7 +88,7 @@ async function api(method,body){
 const when=t=>t?new Date(t).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'}):'';
 function card(p,mode){
   return `<article class="item">
-    <div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag">${esc(p.mood)}</span>${p.author?`<span class="tag">만든 사람 · ${esc(p.author)}</span>`:''}<span class="tag">${esc(when(p.createdAt))}</span></div>
+    <div class="tags"><span class="tag">${esc(p.level)}</span>${p.mood?`<span class="tag">${esc(p.mood)}</span>`:''}${p.author?`<span class="tag">만든 사람 · ${esc(p.author)}</span>`:''}<span class="tag">${esc(when(p.createdAt))}</span></div>
     <h3>${esc(p.title)}</h3>
     <div><div class="label">문제</div><div class="box">${esc(p.story)}</div></div>
     <div><div class="label">진상</div><div class="box ans">${esc(p.answer)}</div></div>

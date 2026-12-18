@@ -7,9 +7,8 @@ import { PUZZLES, publicView } from './_puzzles.js';
 const MAX_PENDING = 200;
 const PER_HOUR = 5;
 const LEVELS = ['쉬움', '보통', '어려움'];
-const MOODS = ['가벼움', '으스스'];
 
-const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max).trim();
 
 export default async function handler(req, res) {
   try {
@@ -37,7 +36,7 @@ export default async function handler(req, res) {
         story: str(b.story, 500),
         answer: str(b.answer, 800),
         level: LEVELS.includes(b.level) ? b.level : '보통',
-        mood: MOODS.includes(b.mood) ? b.mood : '가벼움',
+        mood: str(b.mood, 10), // 분위기는 제출자가 직접 입력 (선택)
         hints: (Array.isArray(b.hints) ? b.hints : []).map((h) => str(h, 100)).filter(Boolean).slice(0, 3),
         author: str(b.author, 20),
       };

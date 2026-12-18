@@ -120,7 +120,7 @@ test('admin: 비밀번호가 틀리면 거부한다', async () => {
 });
 
 test('admin: 승인하면 공개 목록에 올라가고, 입력값은 정리되고, IP는 노출되지 않는다', async () => {
-  await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '2.2.2.2' }, body: { title: '제목', ...SUB, level: '이상한값', hints: ['힌트', ''] } });
+  await call(puzzles, { method: 'POST', headers: { 'x-forwarded-for': '2.2.2.2' }, body: { title: '제목', ...SUB, level: '이상한값', mood: '  가슴이 따뜻해지는 이야기  ', hints: ['힌트', ''] } });
   const key = { 'x-admin-key': 'correct-horse-battery' };
   const list = await call(admin, { method: 'GET', headers: key });
   assert.equal(list.body.pending.length, 1);
@@ -134,6 +134,7 @@ test('admin: 승인하면 공개 목록에 올라가고, 입력값은 정리되�
   assert.equal(p.title, '제목');
   assert.equal(p.level, '보통');          // 허용되지 않은 값은 기본값으로
   assert.equal(p.hintCount, 1);           // 빈 힌트 제거, 내용은 비공개
+  assert.equal(p.mood, '가슴이 따뜻해지는'); // 분위기는 직접 입력, 10자까지 (앞뒤 공백 정리)
   assert.equal(p.answer, undefined);      // 진상 비공개
   assert.equal(p.ip, undefined);          // 제출자 IP 비공개
   const stored = JSON.parse(hashes['stsoup:approved'][id]);

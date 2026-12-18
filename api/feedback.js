@@ -8,7 +8,7 @@ const KINDS = ['문의', '피드백', '버그 신고', '문제 제안'];
 const PER_HOUR = 5;
 const MAX_ITEMS = 500;
 
-const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max);
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, max).trim();
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });

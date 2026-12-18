@@ -257,7 +257,7 @@ form.ask input{flex:1}
       </div>
       <div class="row2">
         <label>난이도<select id="mLevel"><option>쉬움</option><option selected>보통</option><option>어려움</option></select></label>
-        <label>분위기<select id="mMood"><option>가벼움</option><option>으스스</option></select></label>
+        <label>분위기 (선택)<input id="mMood" maxlength="10" placeholder="예: 가벼움, 으스스, 감동"></label>
       </div>
       <label>만든 사람 이름 (선택)<input id="mAuthor" maxlength="20" placeholder="목록에 함께 표시돼요"></label>
       <button id="mSend">검토 요청 보내기</button>
@@ -340,7 +340,7 @@ function sortList(list){
   if(!dir)return [...list].sort((a,b)=>a.order-b.order);
   return [...list].sort((a,b)=>dir*((LEVEL_RANK[a.level]||2)-(LEVEL_RANK[b.level]||2))||a.title.localeCompare(b.title,'ko'));
 }
-let S={view:'list',id:null,log:[],hints:0,hintTexts:[],answer:'',revealed:false,solved:false,lv:'전체',mood:'전체',sort:'기본순',sent:{start:false,end:false}};
+let S={view:'list',id:null,log:[],hints:0,hintTexts:[],answer:'',revealed:false,solved:false,lv:'전체',src:'전체',sort:'기본순',sent:{start:false,end:false}};
 // ---- 통계 기록: 게임당 시작 1번, 끝 1번만 보냄 ----
 function track(body){try{fetch('/api/stats',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:S.id,...body}),keepalive:true}).catch(()=>{})}catch(e){}}
 const qCount=()=>S.log.filter(x=>x.v!=='추측'&&x.v!=='…').length;
@@ -356,23 +356,23 @@ async function judge(body){
 const cur=()=>all().find(p=>p.id===S.id);
 let hintLoading=false;
 
-const F=[['lv',['전체','쉬움','보통','어려움']],['mood',['전체','가벼움','으스스','모두의 문제']]];
+const F=[['lv',['전체','쉬움','보통','어려움']],['src',['전체','기본 문제','모두의 문제']]];
 function renderFilters(){
-  $('filters').innerHTML=F.map(([k,vals])=>vals.map(v=>`<button class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${S[k]===v}">${k==='lv'&&v==='전체'?'모든 난이도':k==='mood'&&v==='전체'?'모든 분위기':esc(v)}</button>`).join('')).join('<span style="width:8px"></span>');
+  $('filters').innerHTML=F.map(([k,vals])=>vals.map(v=>`<button class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${S[k]===v}">${k==='lv'&&v==='전체'?'모든 난이도':k==='src'&&v==='전체'?'모든 문제':esc(v)}</button>`).join('')).join('<span style="width:8px"></span>');
 }
 function renderList(){
   renderFilters();
   $('sortSel').value=S.sort in SORTS?S.sort:'기본순';
   if(!loaded){$('grid').innerHTML='';$('empty').classList.remove('hide');$('empty').innerHTML=loadFailed?'문제를 불러오지 못했어요. <button class="ghost" id="retryLoad">다시 시도</button>':'문제를 불러오는 중…';return}
   $('empty').textContent='조건에 맞는 문제가 없어요.';
-  const list=sortList(all().filter(p=>(S.lv==='전체'||p.level===S.lv)&&(S.mood==='전체'||(S.mood==='모두의 문제'?p.custom:p.mood===S.mood))));
-  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>${p.custom?`<span class="tag">모두의 문제${p.author?' · '+esc(p.author):''}</span>`:''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><div class="btns"><button data-open="${esc(p.id)}">풀어 보기</button><button class="ghost" data-stats="${esc(p.id)}">통계</button></div></article>`).join('');
+  const list=sortList(all().filter(p=>(S.lv==='전체'||p.level===S.lv)&&(S.src==='전체'||(S.src==='모두의 문제'?p.custom:!p.custom))));
+  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span>${p.mood?`<span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>`:''}${p.custom?`<span class="tag">모두의 문제${p.author?' · '+esc(p.author):''}</span>`:''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><div class="btns"><button data-open="${esc(p.id)}">풀어 보기</button><button class="ghost" data-stats="${esc(p.id)}">통계</button></div></article>`).join('');
   $('empty').classList.toggle('hide',list.length>0);
 }
 const vClass=v=>v==='예'?'yes':v==='아니오'?'no':v==='상관없음'?'irr':v==='…'?'wait':v==='추측'?'guess':'part';
 function renderPlay(){
   const p=cur();if(!p){if(!loaded)return;S.view='list';return render()}
-  $('pTags').innerHTML=`<span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>`;
+  $('pTags').innerHTML=`<span class="tag">${esc(p.level)}</span>${p.mood?`<span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>`:''}`;
   $('pTitle').textContent=p.title;$('pStory').textContent=p.story;
   $('qCount').textContent=S.log.filter(x=>x.v!=='추측').length;$('hCount').textContent=S.hints;
   const hn=p.hintCount||0;S.hintTexts??=[];
@@ -513,7 +513,7 @@ $('gSend').onclick=sendGuess;
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDlg();$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide')}});
 $('makeForm').addEventListener('submit',async e=>{
   e.preventDefault();
-  const body={title:$('mTitle').value.trim(),story:$('mStory').value.trim(),answer:$('mAnswer').value.trim(),level:$('mLevel').value,mood:$('mMood').value,hints:[$('mHint1').value.trim(),$('mHint2').value.trim()].filter(Boolean),author:$('mAuthor').value.trim()};
+  const body={title:$('mTitle').value.trim(),story:$('mStory').value.trim(),answer:$('mAnswer').value.trim(),level:$('mLevel').value,mood:$('mMood').value.trim(),hints:[$('mHint1').value.trim(),$('mHint2').value.trim()].filter(Boolean),author:$('mAuthor').value.trim()};
   if(!body.title||!body.story||!body.answer)return;
   $('mSend').disabled=true;$('mMsg').textContent='보내는 중…';
   try{
@@ -525,7 +525,7 @@ $('makeForm').addEventListener('submit',async e=>{
   $('mSend').disabled=false;
 });
 
-try{const d=JSON.parse(sessionStorage.getItem('stsoup-state')||'null');if(d)S={...S,...d,hintTexts:Array.isArray(d.hintTexts)?d.hintTexts:[],answer:typeof d.answer==='string'?d.answer:'',log:(d.log||[]).filter(x=>x.v!=='…')}}catch(e){}
+try{const d=JSON.parse(sessionStorage.getItem('stsoup-state')||'null');if(d)S={...S,...d,src:['전체','기본 문제','모두의 문제'].includes(d.src)?d.src:'전체',hintTexts:Array.isArray(d.hintTexts)?d.hintTexts:[],answer:typeof d.answer==='string'?d.answer:'',log:(d.log||[]).filter(x=>x.v!=='…')}}catch(e){}
 loadPuzzles();
 setInterval(()=>{try{sessionStorage.setItem('stsoup-state',JSON.stringify(S))}catch(e){}},2000);
 }
