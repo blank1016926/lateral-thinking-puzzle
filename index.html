@@ -382,7 +382,7 @@ async function ask(q){
     if(e&&e.code==='no_key'){sample=null;S.mode='host'}
     $('q').value=q;
     busy=false;render();
-    $('modeNote').textContent=e&&e.code==='rate_limited'?'질문이 너무 빨라요. 잠시 후 다시 질문해 주세요.':e&&e.code==='no_key'?'AI 키가 아직 설정되지 않아서 친구가 진행하는 방식으로 바꿨어요.':'판정을 받지 못했어요. 다시 시도해 주세요.';
+    $('modeNote').textContent=e&&e.code==='rate_limited'?'질문이 너무 빨라요. 잠시 후 다시 질문해 주세요.':e&&e.code==='busy'?'지금 AI가 붐벼요. 잠시 후 같은 질문을 다시 보내 주세요.':e&&e.code==='no_key'?'AI 키가 아직 설정되지 않아서 친구가 진행하는 방식으로 바꿨어요.':'판정을 받지 못했어요. 다시 시도해 주세요.';
     return;
   }
   busy=false;render();if(S.mode!=='host'&&!$('q').value)$('q').focus();
@@ -403,7 +403,7 @@ async function sendGuess(){
     const r=await judge({type:'guess',story:p.story,answer:p.answer,guess:g});
     const res=['정답','거의 맞음','아님'].includes(r?.result)?r.result:'아님';
     finishGuess(g,res,typeof r?.comment==='string'?r.comment.slice(0,60):'');
-  }catch(e){$('gNote').textContent=e&&e.code==='rate_limited'?'잠시 후 다시 시도해 주세요.':'채점하지 못했어요. 다시 시도해 주세요.'}
+  }catch(e){$('gNote').textContent=e&&e.code==='rate_limited'?'잠시 후 다시 시도해 주세요.':e&&e.code==='busy'?'지금 AI가 붐벼요. 잠시 후 다시 제출해 주세요.':'채점하지 못했어요. 다시 시도해 주세요.'}
   $('gSend').disabled=false;
 }
 function finishGuess(g,res,comment){

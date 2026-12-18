@@ -10,9 +10,9 @@ process.env.ADMIN_PASSWORD = 'correct-horse-battery';
 process.env.GEMINI_API_KEY = 'gemini-test-key';
 
 // ---- 가짜 Redis + 가짜 AI ----
-let hashes, counters, aiReply, aiStatus, lastAiUrl;
+let hashes, counters, aiReply, aiStatus, lastAiUrl, aiQueue, aiUrls;
 beforeEach(() => {
-  hashes = {}; counters = {}; aiReply = '{"verdict":"예","note":"","solved":false}'; aiStatus = 200; lastAiUrl = '';
+  hashes = {}; counters = {}; aiReply = '{"verdict":"예","note":"","solved":false}'; aiStatus = 200; lastAiUrl = ''; aiQueue = []; aiUrls = [];
 });
 globalThis.fetch = async (url, opts) => {
   if (url.startsWith('https://redis.test')) {
@@ -29,9 +29,10 @@ globalThis.fetch = async (url, opts) => {
     else if (cmd === 'EXPIRE') result = 1;
     return { ok: true, status: 200, json: async () => ({ result }) };
   }
-  lastAiUrl = url;
+  lastAiUrl = url; aiUrls.push(url);
+  const status = aiQueue.length ? aiQueue.shift() : aiStatus;
   return {
-    ok: aiStatus === 200, status: aiStatus,
+    ok: status === 200, status,
     text: async () => 'error',
     json: async () => ({ candidates: [{ content: { parts: [{ text: aiReply }] } }] }),
   };
@@ -65,6 +66,22 @@ test('judge: 잘못된 요청과 AI 한도 초과를 구분한다', async () => 
   aiStatus = 429;
   const r = await call(judge, { method: 'POST', body: { type: 'ask', ...PUZ, question: 'q' } });
   assert.equal(r.code, 429);
+});
+
+test('judge: AI가 붐비면(503) 잠깐 뒤 다시 시도해서 성공한다', async () => {
+  aiQueue = [503];
+  const r = await call(judge, { method: 'POST', body: { type: 'ask', ...PUZ, question: 'q' } });
+  assert.equal(r.code, 200);
+  assert.equal(aiUrls.length, 2);
+});
+
+test('judge: 계속 붐비면 예비 모델까지 시도하고, 그래도 안 되면 busy로 알린다', async () => {
+  aiStatus = 503;
+  const r = await call(judge, { method: 'POST', body: { type: 'ask', ...PUZ, question: 'q' } });
+  assert.equal(r.code, 503);
+  assert.equal(r.body.error, 'busy');
+  assert.equal(aiUrls.length, 3);
+  assert.match(aiUrls[2], /gemini-3\.1-flash-lite/);
 });
 
 // ---- 문제 제출 → 승인 흐름 ----

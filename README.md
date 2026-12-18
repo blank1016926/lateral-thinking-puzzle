@@ -131,6 +131,9 @@ AI 호출은 전부 서버 함수(`api/judge.js`)에서만 합니다. 브라우�
 ### 🔁 AI 공급자 교체 가능 구조
 `callGemini()` / `callClaude()`를 같은 인터페이스로 분리해서, **환경 변수만 바꾸면** 공급자가 바뀝니다. 실제로 유료 Claude API에서 Gemini 무료 등급으로 서버 함수 한 파일만 수정해 전환했습니다.
 
+### 🔄 AI 서버 혼잡에 대비한 재시도
+AI 공급자가 일시적으로 붐빌 때(500/502/503/504/529) 바로 실패하지 않고 **0.7초 뒤 같은 모델로 재시도 → 그래도 실패하면 예비 모델(`GEMINI_FALLBACK_MODEL`)로 한 번 더** 시도합니다. 모두 실패하면 `503 busy`로 응답하고, 화면에는 "지금 AI가 붐벼요" 안내를 띄웁니다. 무료 한도 초과(429)는 재시도하지 않고 구분해서 알립니다.
+
 ### 🛡️ 남용 방지
 | 대상 | 방식 |
 | --- | --- |
@@ -186,6 +189,7 @@ Content-Type: application/json
 | `400 bad_request` | 필수 값 누락 |
 | `401 unauthorized` | 관리자 비밀번호 불일치 |
 | `429 rate_limited` | 요청 한도 초과 |
+| `503 busy` | AI 서버 일시 혼잡 (재시도·예비 모델까지 실패) |
 | `503 no_key` / `no_db` | AI 키 또는 DB 미설정 (프론트는 "친구가 진행" 모드로 전환) |
 
 </details>
@@ -210,7 +214,7 @@ Content-Type: application/json
 │   ├── admin.js        # 승인 · 거절 · 내리기 (비밀번호 보호)
 │   └── _db.js          # Upstash Redis REST 도우미 (_로 시작 → 라우트 아님)
 ├── tests/
-│   └── api.test.mjs    # API 테스트 8개 (가짜 fetch로 AI·Redis 대체)
+│   └── api.test.mjs    # API 테스트 10개 (가짜 fetch로 AI·Redis 대체)
 └── docs/screenshots/
 ```
 
@@ -220,7 +224,7 @@ Content-Type: application/json
 ```bash
 npm test     # 외부 서비스 없이 실행, 설치할 패키지 없음
 ```
-검증 항목: 판정 응답 형식 · JSON 추출 · 에러 구분 · 승인 전 비공개 · 입력값 정리 · IP 비공개 · 제출 한도 · 관리자 잠금
+검증 항목: 판정 응답 형식 · JSON 추출 · 에러 구분 · AI 혼잡 시 재시도/예비 모델 · 승인 전 비공개 · 입력값 정리 · IP 비공개 · 제출 한도 · 관리자 잠금
 
 ### 로컬 실행
 ```bash
@@ -239,6 +243,7 @@ vercel dev
 | `GEMINI_API_KEY` | AI 사용 시 | [Google AI Studio](https://aistudio.google.com/apikey)에서 발급 (무료 등급 가능) |
 | `ADMIN_PASSWORD` | 승인 기능 사용 시 | 8자 이상 |
 | `GEMINI_MODEL` | 선택 | 기본값 `gemini-3.5-flash-lite` |
+| `GEMINI_FALLBACK_MODEL` | 선택 | 혼잡 시 예비 모델, 기본값 `gemini-3.1-flash-lite` (빈 값이면 사용 안 함) |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | 선택 | Claude를 쓸 때 (Gemini 키가 있으면 Gemini 우선) |
 | `RATE_LIMIT_PER_MINUTE` | 선택 | AI 판정 IP당 분당 한도, 기본값 `20` |
 
@@ -257,7 +262,10 @@ vercel dev
 **③ 서버리스에서의 요청 제한**
 서버리스 함수는 인스턴스가 여러 개 뜰 수 있어 **메모리 기반 카운터가 공유되지 않습니다.** 우회되면 곤란한 문제 제출과 관리자 로그인 제한은 Redis `INCR`+`EXPIRE`로 옮겼고, AI 판정은 공급자 자체 한도와 함께 가벼운 인메모리 제한만 둡니다.
 
-**④ 실제 기기 폭에서만 보이는 버그**
+**④ 운영 중 발견한 AI 서버 일시 장애**
+배포 후 플레이 테스트 중 질문 하나가 판정을 받지 못했습니다. Vercel 런타임 로그를 확인해 보니 Gemini가 `503 UNAVAILABLE (high demand)`를 돌려준 일시적 혼잡이었습니다. 한 번의 실패가 곧바로 사용자 오류로 이어지지 않도록 **재시도 + 예비 모델 전환**을 추가하고, 혼잡(503)과 한도 초과(429)를 구분하는 테스트를 작성했습니다.
+
+**⑤ 실제 기기 폭에서만 보이는 버그**
 360px 폭에서 확인하다가 ▲ 첫 화면 좌우 여백이 `padding` 축약형에 덮여 0이 되는 문제 ▲ 질문 기록 영역의 이중 스크롤 ▲ 관리자 로그인 버튼 줄바꿈을 발견해 수정했습니다.
 
 ## 10. 개선 계획

@@ -64,9 +64,29 @@ JSON만 출력: {"result":"...","comment":"..."}`;
 }
 
 class RateLimited extends Error {}
+class Busy extends Error {} // AI 서버가 일시적으로 붐빔 (500/502/503/504/529)
 
-async function callGemini(key, prompt) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+const GEMINI_FALLBACK = process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.1-flash-lite';
+const BUSY_CODES = new Set([500, 502, 503, 504, 529]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 붐빌 때: 잠깐 쉬고 같은 모델로 한 번 더 → 그래도 안 되면 예비 모델로 한 번
+async function withRetry(attempts) {
+  let lastErr;
+  for (const [delay, run] of attempts) {
+    if (delay) await sleep(delay);
+    try {
+      return await run();
+    } catch (e) {
+      if (!(e instanceof Busy)) throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr;
+}
+
+async function geminiOnce(key, model, prompt) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const r = await fetch(url, {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
@@ -77,12 +97,27 @@ async function callGemini(key, prompt) {
     }),
   });
   if (r.status === 429) throw new RateLimited();
+  if (BUSY_CODES.has(r.status)) {
+    console.warn(`Gemini ${model} busy (${r.status})`);
+    throw new Busy();
+  }
   if (!r.ok) throw new Error(`Gemini API ${r.status}: ${await r.text()}`);
   const data = await r.json();
   return (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 }
 
-async function callClaude(key, prompt) {
+function callGemini(key, prompt) {
+  const attempts = [
+    [0, () => geminiOnce(key, GEMINI_MODEL, prompt)],
+    [700, () => geminiOnce(key, GEMINI_MODEL, prompt)],
+  ];
+  if (GEMINI_FALLBACK && GEMINI_FALLBACK !== GEMINI_MODEL) {
+    attempts.push([300, () => geminiOnce(key, GEMINI_FALLBACK, prompt)]);
+  }
+  return withRetry(attempts);
+}
+
+async function claudeOnce(key, prompt) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
@@ -94,9 +129,14 @@ async function callClaude(key, prompt) {
     }),
   });
   if (r.status === 429) throw new RateLimited();
+  if (BUSY_CODES.has(r.status)) throw new Busy();
   if (!r.ok) throw new Error(`Claude API ${r.status}: ${await r.text()}`);
   const data = await r.json();
   return (data.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+}
+
+function callClaude(key, prompt) {
+  return withRetry([[0, () => claudeOnce(key, prompt)], [800, () => claudeOnce(key, prompt)]]);
 }
 
 export default async function handler(req, res) {
@@ -126,6 +166,7 @@ export default async function handler(req, res) {
       text = gemini ? await callGemini(gemini, prompt) : await callClaude(claude, prompt);
     } catch (e) {
       if (e instanceof RateLimited) return res.status(429).json({ error: 'rate_limited' });
+      if (e instanceof Busy) return res.status(503).json({ error: 'busy' });
       console.error(e);
       return res.status(502).json({ error: 'upstream' });
     }
