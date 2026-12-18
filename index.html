@@ -105,7 +105,20 @@ main{padding:32px 0 48px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
 .tag{padding:2px 10px;border-radius:999px;background:var(--deep);color:var(--foam)}
 .tag.dark{color:var(--coral)}
-.card button{align-self:flex-start}
+.card .btns{display:flex;gap:8px;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats div{background:var(--deep);border-radius:14px;padding:12px}
+.stats b{display:block;font-family:"Do Hyeon",sans-serif;font-weight:400;font-size:30px;line-height:1.1;color:var(--foam)}
+.stats span{font-size:13px;color:var(--mute)}
+.rate{height:14px;border-radius:999px;background:var(--coral);overflow:hidden;display:flex}
+.rate i{display:block;background:var(--foam)}
+.dist{display:grid;gap:6px}
+.dist div{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px}
+.dist .bar{height:12px;border-radius:6px;background:var(--deep)}
+.dist .bar i{display:block;height:100%;border-radius:6px;background:var(--foam)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+@media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .empty{color:var(--mute)}
 </style>
 <main>
@@ -206,6 +219,14 @@ details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
       <button class="ghost hide" id="gWrong">아니에요</button>
       <button class="ghost" id="gCancel">닫기</button>
     </div>
+  </div>
+</div>
+
+<div class="dlg hide" id="statsDlg" role="dialog" aria-modal="true" aria-labelledby="sTitle">
+  <div style="max-height:92vh;overflow:auto">
+    <h3 id="sTitle">통계</h3>
+    <div id="sBody" aria-live="polite"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="sPlay">이 문제 풀어 보기</button><button class="ghost" id="sClose">닫기</button></div>
   </div>
 </div>
 
@@ -316,7 +337,12 @@ async function loadCommunity(){
     render();
   }catch(e){}
 }
-let S={view:'list',id:null,log:[],hints:0,revealed:false,solved:false,mode:'ai',lv:'전체',mood:'전체'};
+let S={view:'list',id:null,log:[],hints:0,revealed:false,solved:false,mode:'ai',lv:'전체',mood:'전체',sent:{start:false,end:false}};
+// ---- 통계 기록: 게임당 시작 1번, 끝 1번만 보냄 ----
+function track(body){try{fetch('/api/stats',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:S.id,...body}),keepalive:true}).catch(()=>{})}catch(e){}}
+const qCount=()=>S.log.filter(x=>x.v!=='추측'&&x.v!=='…').length;
+function markStart(){S.sent??={};if(!S.sent.start){S.sent.start=true;track({event:'start'})}}
+function markEnd(result){S.sent??={};if(S.sent.end)return;markStart();S.sent.end=true;track({event:'end',result,questions:qCount(),hints:S.hints})}
 let sample=true,busy=false;
 async function judge(body){
   let r;try{r=await fetch('/api/judge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch(e){throw{code:'network'}}
@@ -333,7 +359,7 @@ function renderFilters(){
 function renderList(){
   renderFilters();
   const list=all().filter(p=>(S.lv==='전체'||p.level===S.lv)&&(S.mood==='전체'||(S.mood==='모두의 문제'?p.custom:p.mood===S.mood)));
-  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>${p.custom?`<span class="tag">모두의 문제${p.author?' · '+esc(p.author):''}</span>`:''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><button data-open="${esc(p.id)}">풀어 보기</button></article>`).join('');
+  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>${p.custom?`<span class="tag">모두의 문제${p.author?' · '+esc(p.author):''}</span>`:''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><div class="btns"><button data-open="${esc(p.id)}">풀어 보기</button><button class="ghost" data-stats="${esc(p.id)}">통계</button></div></article>`).join('');
   $('empty').classList.toggle('hide',list.length>0);
 }
 const vClass=v=>v==='예'?'yes':v==='아니오'?'no':v==='상관없음'?'irr':v==='…'?'wait':v==='추측'?'guess':'part';
@@ -376,7 +402,8 @@ async function ask(q){
     const ok=['예','아니오','상관없음','부분적으로 맞아요','예/아니오로 답할 수 없어요'];
     item.v=ok.includes(r&&r.verdict)?r.verdict:'예/아니오로 답할 수 없어요';
     item.note=typeof r?.note==='string'?r.note.slice(0,40):'';
-    if(r&&r.solved){S.solved=true}
+    markStart();
+    if(r&&r.solved){S.solved=true;markEnd('solved')}
   }catch(e){
     S.log.pop();
     if(e&&e.code==='no_key'){sample=null;S.mode='host'}
@@ -390,7 +417,7 @@ async function ask(q){
 let pendingQ='';
 function hostAnswer(v){
   const q=$('q').value.trim();if(!q){$('q').focus();return}
-  S.log.push({q,v});$('q').value='';render();$('q').focus();
+  S.log.push({q,v});markStart();$('q').value='';render();$('q').focus();
 }
 async function sendGuess(){
   const g=$('g').value.trim(),p=cur();if(!g||!p)return;
@@ -408,7 +435,8 @@ async function sendGuess(){
 }
 function finishGuess(g,res,comment){
   S.log.push({q:g,v:'추측',r:res,note:comment});
-  if(res==='정답'){S.solved=true;S.revealed=true}
+  if(res==='정답'){S.solved=true;S.revealed=true;markEnd('solved')}
+  else{markStart();if(!S.sent.end)track({event:'wrong'})}
   closeDlg();render();
 }
 function openDlg(){$('guessDlg').classList.remove('hide');$('g').value='';$('gNote').textContent='';$('gSend').classList.remove('hide');$('gRight').classList.add('hide');$('gWrong').classList.add('hide');$('g').focus()}
@@ -418,13 +446,50 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.k){S[t.dataset.k]=t.dataset.v;render()}
   else if(t.dataset.open&&all().find(p=>p.id===t.dataset.open)?.heavy&&!t.dataset.ok){$('warnGo').dataset.open=t.dataset.open;$('warnGo').dataset.ok='1';$('warnDlg').classList.remove('hide');$('warnGo').focus()}
-  else if(t.dataset.open){$('warnDlg').classList.add('hide');S={...S,view:'play',id:t.dataset.open,log:[],hints:0,revealed:false,solved:false};if(!sample)S.mode='host';render();scrollTo({top:$('playView').offsetTop-8})}
+  else if(t.dataset.open){$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide');S={...S,view:'play',id:t.dataset.open,log:[],hints:0,revealed:false,solved:false,sent:{start:false,end:false}};if(!sample)S.mode='host';render();scrollTo({top:$('playView').offsetTop-8})}
   else if(t.dataset.v&&t.closest('#hostBtns'))hostAnswer(t.dataset.v);
+  else if(t.dataset.stats)openStats(t.dataset.stats);
 });
+// ---- 통계 보기 ----
+let statsFor=null;
+async function openStats(id){
+  const p=all().find(x=>x.id===id);if(!p)return;
+  statsFor=id;
+  $('sTitle').textContent=`통계 · ${p.title}`;
+  $('sBody').innerHTML='<p class="note">불러오는 중…</p>';
+  $('statsDlg').classList.remove('hide');$('sClose').focus();
+  let st=null;
+  try{const r=await fetch('/api/stats');if(r.ok)st=(await r.json()).stats?.[id]||{};}catch(e){}
+  if(statsFor!==id)return;
+  if(!st){$('sBody').innerHTML='<p class="note">통계를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>';return}
+  const n=k=>Number(st[k])||0;
+  const started=n('started'),solved=n('solved'),gaveup=n('gaveup'),ended=solved+gaveup,quit=Math.max(0,started-ended);
+  if(!started){$('sBody').innerHTML='<p style="margin:4px 0 8px">아직 아무도 도전하지 않았어요.<br>첫 기록의 주인공이 되어 보세요!</p>';return}
+  const pct=ended?Math.round(solved/ended*100):0;
+  const avg=(sum)=>solved?(n(sum)/solved).toFixed(1).replace(/\.0$/,''):'–';
+  const dist=[['1~5번','b1'],['6~10번','b2'],['11~20번','b3'],['21번 이상','b4']];
+  const maxB=Math.max(1,...dist.map(([,k])=>n(k)));
+  $('sBody').innerHTML=`
+    <div class="stats">
+      <div><b>${started}</b><span>도전한 게임</span></div>
+      <div><b>${solved}</b><span>정답</span></div>
+      <div><b>${gaveup}</b><span>포기</span></div>
+      <div><b>${avg('qSum')}</b><span>정답까지 평균 질문</span></div>
+      <div><b>${avg('hSum')}</b><span>정답까지 평균 힌트</span></div>
+      <div><b>${solved?n('best'):'–'}</b><span>최소 질문 기록</span></div>
+    </div>
+    ${ended?`<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>끝까지 푼 게임 중 정답률</span><b>${pct}%</b></div>
+      <div class="rate" role="img" aria-label="정답 ${solved}, 포기 ${gaveup}"><i style="width:${pct}%"></i></div>
+      <div class="legend" style="margin-top:6px"><span><i style="background:var(--foam)"></i>정답 ${solved}</span><span><i style="background:var(--coral)"></i>포기 ${gaveup}</span></div></div>`:''}
+    ${solved?`<div style="margin-top:16px"><div style="font-size:14px;margin-bottom:8px">맞힌 사람들의 질문 수</div><div class="dist">${dist.map(([l,k])=>`<div><span>${l}</span><span class="bar"><i style="width:${n(k)/maxB*100}%"></i></span><span>${n(k)}명</span></div>`).join('')}</div></div>`:''}
+    <p class="note" style="margin-top:14px">도중에 그만둔 게임 ${quit} · 오답 제출 ${n('wrong')}번</p>`;
+}
+$('sClose').onclick=()=>$('statsDlg').classList.add('hide');
+$('sPlay').onclick=()=>{const b=document.createElement('button');b.dataset.open=statsFor;document.body.appendChild(b);b.click();b.remove()};
 $('back').onclick=()=>{S.view='list';render()};
 $('hintBtn').onclick=()=>{S.hints++;render()};
-$('revealBtn').onclick=()=>{S.revealed=true;render()};
-$('resetBtn').onclick=()=>{S.log=[];S.hints=0;S.revealed=false;S.solved=false;render()};
+$('revealBtn').onclick=()=>{if(!S.solved)markEnd('gaveup');S.revealed=true;render()};
+$('resetBtn').onclick=()=>{S.log=[];S.hints=0;S.revealed=false;S.solved=false;S.sent={start:false,end:false};render()};
 $('modeAi').onclick=()=>{if(sample){S.mode='ai';render()}};
 $('modeHost').onclick=()=>{S.mode='host';render()};
 $('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;if(S.mode==='host'){$('q').focus();return}$('q').value='';ask(q)});
@@ -434,7 +499,7 @@ $('warnNo').onclick=()=>$('warnDlg').classList.add('hide');
 $('gSend').onclick=sendGuess;
 $('gRight').onclick=()=>finishGuess($('g').value.trim(),'정답','진행자 판정');
 $('gWrong').onclick=()=>finishGuess($('g').value.trim(),'아님','진행자 판정');
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDlg();$('warnDlg').classList.add('hide')}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDlg();$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide')}});
 $('makeForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const body={title:$('mTitle').value.trim(),story:$('mStory').value.trim(),answer:$('mAnswer').value.trim(),level:$('mLevel').value,mood:$('mMood').value,hints:[$('mHint1').value.trim(),$('mHint2').value.trim()].filter(Boolean),author:$('mAuthor').value.trim()};
