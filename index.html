@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>바다거북 수프</title>
-<meta name="claude:search" content="바다거북 수프 추리 게임을 할 수 있는 웹사이트. 이상한 상황이 담긴 문제를 고르고 예/아니오 질문을 던지며 숨은 진상을 맞힌다. AI 진행자가 질문을 판정하거나 친구가 진행자를 맡을 수 있고, 직접 문제를 만들어 추가할 수도 있다. 깊은 바다색 배경에 거북과 수프 그릇 그림이 있는 수평적 사고 퍼즐 게임.">
+<meta name="claude:search" content="바다거북 수프 추리 게임을 할 수 있는 웹사이트. 이상한 상황이 담긴 문제를 고르고 예/아니오 질문을 던지며 숨은 진상을 맞힌다. AI 진행자가 질문을 판정하고, 직접 문제를 만들어 추가할 수도 있다. 깊은 바다색 배경에 거북과 수프 그릇 그림이 있는 수평적 사고 퍼즐 게임.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -47,7 +47,7 @@ header{background:var(--sea)}
       <p>이상한 이야기 뒤에 숨은 진짜 사연을 맞히는 추리 게임이에요. 질문은 “예 / 아니오”로 답할 수 있는 것만 할 수 있어요.</p>
       <ol class="steps">
         <li><b>1</b><span>아래에서 문제를 하나 고르세요.</span></li>
-        <li><b>2</b><span>예/아니오 질문을 던지며 단서를 모으세요. AI 진행자나 친구가 판정해 줘요.</span></li>
+        <li><b>2</b><span>예/아니오 질문을 던지며 단서를 모으세요. AI 진행자가 판정해 줘요.</span></li>
         <li><b>3</b><span>진상을 알 것 같으면 “정답 말하기”로 도전!</span></li>
       </ol>
     </div>
@@ -143,7 +143,6 @@ main{padding:32px 0 48px}
 .tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
 .answer{margin-top:16px;background:var(--coral);color:#2a0d05;border-radius:14px;padding:16px;font-size:17px}
 .answer h3{font-size:22px;margin-bottom:6px}
-.mode{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
 .panel{background:var(--card);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
 .log{display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow:auto;padding-right:4px}
 @media(max-width:820px){.log{max-height:none;overflow:visible;padding-right:0}}
@@ -157,17 +156,12 @@ main{padding:32px 0 48px}
 .logEmpty{color:var(--mute);text-align:center;padding:24px 8px}
 form.ask{display:flex;gap:8px}
 form.ask input{flex:1}
-.hostBtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.hostBtns button{padding:0 6px}
-.hostBtns .no{background:var(--coral);color:#2a0d05}.hostBtns .irr{background:#3b6066;color:var(--ink)}.hostBtns .part{background:#f3d36b;color:#3a2a00}
 .note{font-size:14px;color:var(--mute);margin:0}
-details.secret{background:var(--deep);border-radius:12px;padding:10px 14px}
-details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
-.solved{background:var(--foam);color:#06302f;border-radius:14px;padding:14px 16px;font-weight:700}
+detailsdetails.solved{background:var(--foam);color:#06302f;border-radius:14px;padding:14px 16px;font-weight:700}
 .dlg{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:9}
 .dlg>div{background:var(--sea);border-radius:20px;padding:22px;width:min(520px,100%);display:grid;gap:12px}
 .dlg h3{font-size:28px}
-@media(max-width:820px){.play{grid-template-columns:1fr}.story{position:static}.hostBtns{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.play{grid-template-columns:1fr}.story{position:static}}
 </style>
 <section id="playView" class="wrap hide">
   <button class="ghost" id="back" style="margin-bottom:16px">← 문제 목록</button>
@@ -186,22 +180,14 @@ details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
       <div class="answer hide" id="answer"><h3>진상</h3><div id="answerText"></div></div>
     </div>
     <div>
-      <div class="mode" role="group" aria-label="진행 방식">
-        <button class="chip" id="modeAi" aria-pressed="true">AI가 진행</button>
-        <button class="chip" id="modeHost" aria-pressed="false">친구가 진행</button>
-      </div>
       <div class="panel">
         <p class="note" id="modeNote"></p>
-        <details class="secret hide" id="hostSecret"><summary>진행자만 보기: 진상</summary><div id="hostAnswer" style="margin-top:8px"></div></details>
         <div class="log" id="log" aria-live="polite"></div>
         <div class="solved hide" id="solvedMsg"></div>
         <form class="ask" id="askForm">
           <input id="q" maxlength="200" autocomplete="off" placeholder="예/아니오 질문을 써 보세요" aria-label="질문">
           <button id="askBtn">질문</button>
         </form>
-        <div class="hostBtns hide" id="hostBtns">
-          <button data-v="예">예</button><button class="no" data-v="아니오">아니오</button><button class="irr" data-v="상관없음">상관없음</button><button class="part" data-v="부분적으로 맞아요">부분적으로</button>
-        </div>
         <button class="ghost" id="guessBtn">정답 말하기</button>
       </div>
     </div>
@@ -215,8 +201,6 @@ details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
     <p class="note" id="gNote"></p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button id="gSend">제출</button>
-      <button class="ghost hide" id="gRight">맞았어요</button>
-      <button class="ghost hide" id="gWrong">아니에요</button>
       <button class="ghost" id="gCancel">닫기</button>
     </div>
   </div>
@@ -337,13 +321,13 @@ async function loadCommunity(){
     render();
   }catch(e){}
 }
-let S={view:'list',id:null,log:[],hints:0,revealed:false,solved:false,mode:'ai',lv:'전체',mood:'전체',sent:{start:false,end:false}};
+let S={view:'list',id:null,log:[],hints:0,revealed:false,solved:false,lv:'전체',mood:'전체',sent:{start:false,end:false}};
 // ---- 통계 기록: 게임당 시작 1번, 끝 1번만 보냄 ----
 function track(body){try{fetch('/api/stats',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:S.id,...body}),keepalive:true}).catch(()=>{})}catch(e){}}
 const qCount=()=>S.log.filter(x=>x.v!=='추측'&&x.v!=='…').length;
 function markStart(){S.sent??={};if(!S.sent.start){S.sent.start=true;track({event:'start'})}}
 function markEnd(result){S.sent??={};if(S.sent.end)return;markStart();S.sent.end=true;track({event:'end',result,questions:qCount(),hints:S.hints})}
-let sample=true,busy=false;
+let busy=false;
 async function judge(body){
   let r;try{r=await fetch('/api/judge',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch(e){throw{code:'network'}}
   let j={};try{j=await r.json()}catch(e){}
@@ -372,14 +356,7 @@ function renderPlay(){
   $('hints').innerHTML=hs.slice(0,S.hints).map((h,i)=>`<div>힌트 ${i+1}. ${esc(h)}</div>`).join('');
   $('hintBtn').disabled=S.hints>=hs.length;$('hintBtn').textContent=hs.length?(S.hints>=hs.length?'힌트를 다 봤어요':`힌트 보기 (${hs.length-S.hints}개 남음)`):'힌트 없음';
   $('answer').classList.toggle('hide',!S.revealed);$('answerText').textContent=p.answer;
-  $('hostAnswer').textContent=p.answer;
-  const host=S.mode==='host';
-  $('modeAi').setAttribute('aria-pressed',!host);$('modeHost').setAttribute('aria-pressed',host);
-  $('modeAi').disabled=!sample;
-  $('modeNote').textContent=host?'친구가 진행자를 맡아요. 진행자는 아래에서 진상을 몰래 보고, 질문마다 버튼으로 답해 주세요.':sample?'AI 진행자가 질문을 판정해요. 진상은 절대 말해 주지 않아요.':'AI 진행자를 쓸 수 없어 친구가 진행하는 방식만 가능해요.';
-  $('hostSecret').classList.toggle('hide',!host);
-  $('hostBtns').classList.toggle('hide',!host);
-  $('askBtn').classList.toggle('hide',host);
+  if(!busy)$('modeNote').textContent='AI 진행자가 질문을 판정해요. 진상은 절대 말해 주지 않아요.';
   $('log').innerHTML=S.log.length?S.log.map((x,i)=>`<div class="qa"><span class="n">${x.v==='추측'?'!':i+1}</span><span class="q">${esc(x.q)}${x.note?`<span class="note">${esc(x.note)}</span>`:''}</span><span class="v ${vClass(x.v)}">${x.v==='…'?'생각 중…':x.v==='추측'?(x.r||'추측'):esc(x.v)}</span></div>`).join(''):'<div class="logEmpty">첫 질문을 던져 보세요.<br>예: “남자는 혼자였나요?”</div>';
   $('log').scrollTop=$('log').scrollHeight;
   $('solvedMsg').classList.toggle('hide',!S.solved);
@@ -394,8 +371,6 @@ const histText=()=>S.log.filter(x=>x.v!=='…').slice(-12).map(x=>x.v==='추측'
 
 async function ask(q){
   const p=cur();if(!p||busy)return;
-  if(S.mode==='host'){pendingQ=q;$('q').value=q;$('q').focus();return}
-  if(!sample)return;
   busy=true;const item={q,v:'…'};S.log.push(item);render();
   try{
     const r=await judge({type:'ask',story:p.story,answer:p.answer,history:histText(),question:q});
@@ -406,25 +381,15 @@ async function ask(q){
     if(r&&r.solved){S.solved=true;markEnd('solved')}
   }catch(e){
     S.log.pop();
-    if(e&&e.code==='no_key'){sample=null;S.mode='host'}
     $('q').value=q;
     busy=false;render();
-    $('modeNote').textContent=e&&e.code==='rate_limited'?'질문이 너무 빨라요. 잠시 후 다시 질문해 주세요.':e&&e.code==='busy'?'지금 AI가 붐벼요. 잠시 후 같은 질문을 다시 보내 주세요.':e&&e.code==='no_key'?'AI 키가 아직 설정되지 않아서 친구가 진행하는 방식으로 바꿨어요.':'판정을 받지 못했어요. 다시 시도해 주세요.';
+    $('modeNote').textContent=e&&e.code==='rate_limited'?'질문이 너무 빨라요. 잠시 후 다시 질문해 주세요.':e&&e.code==='busy'?'지금 AI가 붐벼요. 잠시 후 같은 질문을 다시 보내 주세요.':e&&e.code==='no_key'?'지금은 AI 진행자를 쓸 수 없어요. 잠시 후 다시 시도해 주세요.':'판정을 받지 못했어요. 다시 시도해 주세요.';
     return;
   }
-  busy=false;render();if(S.mode!=='host'&&!$('q').value)$('q').focus();
-}
-let pendingQ='';
-function hostAnswer(v){
-  const q=$('q').value.trim();if(!q){$('q').focus();return}
-  S.log.push({q,v});markStart();$('q').value='';render();$('q').focus();
+  busy=false;render();if(!$('q').value)$('q').focus();
 }
 async function sendGuess(){
   const g=$('g').value.trim(),p=cur();if(!g||!p)return;
-  if(S.mode==='host'||!sample){
-    $('gNote').textContent='진행자가 진상과 비교해서 판정해 주세요.';
-    $('gSend').classList.add('hide');$('gRight').classList.remove('hide');$('gWrong').classList.remove('hide');return;
-  }
   $('gSend').disabled=true;$('gNote').textContent='채점 중…';
   try{
     const r=await judge({type:'guess',story:p.story,answer:p.answer,guess:g});
@@ -439,15 +404,14 @@ function finishGuess(g,res,comment){
   else{markStart();if(!S.sent.end)track({event:'wrong'})}
   closeDlg();render();
 }
-function openDlg(){$('guessDlg').classList.remove('hide');$('g').value='';$('gNote').textContent='';$('gSend').classList.remove('hide');$('gRight').classList.add('hide');$('gWrong').classList.add('hide');$('g').focus()}
+function openDlg(){$('guessDlg').classList.remove('hide');$('g').value='';$('gNote').textContent='';$('g').focus()}
 function closeDlg(){$('guessDlg').classList.add('hide')}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.k){S[t.dataset.k]=t.dataset.v;render()}
   else if(t.dataset.open&&all().find(p=>p.id===t.dataset.open)?.heavy&&!t.dataset.ok){$('warnGo').dataset.open=t.dataset.open;$('warnGo').dataset.ok='1';$('warnDlg').classList.remove('hide');$('warnGo').focus()}
-  else if(t.dataset.open){$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide');S={...S,view:'play',id:t.dataset.open,log:[],hints:0,revealed:false,solved:false,sent:{start:false,end:false}};if(!sample)S.mode='host';render();scrollTo({top:$('playView').offsetTop-8})}
-  else if(t.dataset.v&&t.closest('#hostBtns'))hostAnswer(t.dataset.v);
+  else if(t.dataset.open){$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide');S={...S,view:'play',id:t.dataset.open,log:[],hints:0,revealed:false,solved:false,sent:{start:false,end:false}};render();scrollTo({top:$('playView').offsetTop-8})}
   else if(t.dataset.stats)openStats(t.dataset.stats);
 });
 // ---- 통계 보기 ----
@@ -490,15 +454,11 @@ $('back').onclick=()=>{S.view='list';render()};
 $('hintBtn').onclick=()=>{S.hints++;render()};
 $('revealBtn').onclick=()=>{if(!S.solved)markEnd('gaveup');S.revealed=true;render()};
 $('resetBtn').onclick=()=>{S.log=[];S.hints=0;S.revealed=false;S.solved=false;S.sent={start:false,end:false};render()};
-$('modeAi').onclick=()=>{if(sample){S.mode='ai';render()}};
-$('modeHost').onclick=()=>{S.mode='host';render()};
-$('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;if(S.mode==='host'){$('q').focus();return}$('q').value='';ask(q)});
+$('askForm').addEventListener('submit',e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;$('q').value='';ask(q)});
 $('guessBtn').onclick=openDlg;
 $('gCancel').onclick=closeDlg;
 $('warnNo').onclick=()=>$('warnDlg').classList.add('hide');
 $('gSend').onclick=sendGuess;
-$('gRight').onclick=()=>finishGuess($('g').value.trim(),'정답','진행자 판정');
-$('gWrong').onclick=()=>finishGuess($('g').value.trim(),'아님','진행자 판정');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDlg();$('warnDlg').classList.add('hide');$('statsDlg').classList.add('hide')}});
 $('makeForm').addEventListener('submit',async e=>{
   e.preventDefault();
