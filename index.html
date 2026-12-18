@@ -233,19 +233,24 @@ details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
 <section class="make" id="makeView">
   <div class="wrap">
     <div>
-      <h2>내 문제 만들기</h2>
-      <p>직접 만든 이야기와 진상을 넣으면 목록에 “내 문제”로 추가돼요. 이 브라우저에만 저장돼요.</p>
-      <div class="mine" id="mine"></div>
+      <h2>문제 보내기</h2>
+      <p>직접 만든 이야기와 진상을 보내 주세요. 운영자가 확인하고 승인하면 모든 사람의 목록에 “모두의 문제”로 올라가요.</p>
+      <p class="note" id="mMsg" role="status"></p>
     </div>
     <form id="makeForm">
       <label>제목<input id="mTitle" maxlength="40" required></label>
       <label>문제 (이상한 상황)<textarea id="mStory" rows="3" maxlength="500" required></textarea></label>
       <label>진상 (정답)<textarea id="mAnswer" rows="3" maxlength="800" required></textarea></label>
       <div class="row2">
+        <label>힌트 1 (선택)<input id="mHint1" maxlength="100"></label>
+        <label>힌트 2 (선택)<input id="mHint2" maxlength="100"></label>
+      </div>
+      <div class="row2">
         <label>난이도<select id="mLevel"><option>쉬움</option><option selected>보통</option><option>어려움</option></select></label>
         <label>분위기<select id="mMood"><option>가벼움</option><option>으스스</option></select></label>
       </div>
-      <button>문제 추가</button>
+      <label>만든 사람 이름 (선택)<input id="mAuthor" maxlength="20" placeholder="목록에 함께 표시돼요"></label>
+      <button id="mSend">검토 요청 보내기</button>
     </form>
   </div>
 </section>
@@ -298,12 +303,18 @@ const P=[
   answer:'남자는 등대지기였다. 습관처럼 등대의 불을 꺼 버리는 바람에 밤바다의 배가 방향을 잃고 암초에 부딪혔다.',
   hints:['남자의 직업이 중요해요.','그 불은 남자 혼자만을 위한 불이 아니었어요.']}
 ];
-const KEY='stsoup-custom';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let custom=[];try{custom=JSON.parse(localStorage.getItem(KEY)||'[]')||[]}catch(e){custom=[]}
-const saveCustom=()=>{try{localStorage.setItem(KEY,JSON.stringify(custom))}catch(e){}};
+let custom=[];
 const all=()=>P.concat(custom);
+async function loadCommunity(){
+  try{
+    const r=await fetch('/api/puzzles');if(!r.ok)return;
+    const j=await r.json();
+    custom=(j.puzzles||[]).filter(p=>p&&p.id&&p.title&&p.story&&p.answer).map(p=>({...p,custom:true,hints:Array.isArray(p.hints)?p.hints:[]}));
+    render();
+  }catch(e){}
+}
 let S={view:'list',id:null,log:[],hints:0,revealed:false,solved:false,mode:'ai',lv:'전체',mood:'전체'};
 let sample=true,busy=false;
 async function judge(body){
@@ -314,16 +325,15 @@ async function judge(body){
 }
 const cur=()=>all().find(p=>p.id===S.id);
 
-const F=[['lv',['전체','쉬움','보통','어려움']],['mood',['전체','가벼움','으스스','내 문제']]];
+const F=[['lv',['전체','쉬움','보통','어려움']],['mood',['전체','가벼움','으스스','모두의 문제']]];
 function renderFilters(){
   $('filters').innerHTML=F.map(([k,vals])=>vals.map(v=>`<button class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${S[k]===v}">${k==='lv'&&v==='전체'?'모든 난이도':k==='mood'&&v==='전체'?'모든 분위기':esc(v)}</button>`).join('')).join('<span style="width:8px"></span>');
 }
 function renderList(){
   renderFilters();
-  const list=all().filter(p=>(S.lv==='전체'||p.level===S.lv)&&(S.mood==='전체'||(S.mood==='내 문제'?p.custom:p.mood===S.mood)));
-  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>${p.custom?'<span class="tag">내 문제</span>':''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><button data-open="${esc(p.id)}">풀어 보기</button></article>`).join('');
+  const list=all().filter(p=>(S.lv==='전체'||p.level===S.lv)&&(S.mood==='전체'||(S.mood==='모두의 문제'?p.custom:p.mood===S.mood)));
+  $('grid').innerHTML=list.map(p=>`<article class="card"><div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag ${p.mood==='으스스'?'dark':''}">${esc(p.mood)}</span>${p.custom?`<span class="tag">모두의 문제${p.author?' · '+esc(p.author):''}</span>`:''}${p.heavy?'<span class="tag dark">매우 어두움</span>':''}</div><h3>${esc(p.title)}</h3><p>${esc(p.story.length>70?p.story.slice(0,70)+'…':p.story)}</p><button data-open="${esc(p.id)}">풀어 보기</button></article>`).join('');
   $('empty').classList.toggle('hide',list.length>0);
-  $('mine').innerHTML=custom.length?custom.map(p=>`<div><span>${esc(p.title)}</span><button class="ghost" data-del="${esc(p.id)}">삭제</button></div>`).join(''):'<p class="note">아직 만든 문제가 없어요.</p>';
 }
 const vClass=v=>v==='예'?'yes':v==='아니오'?'no':v==='상관없음'?'irr':v==='…'?'wait':v==='추측'?'guess':'part';
 function renderPlay(){
@@ -408,7 +418,6 @@ document.addEventListener('click',e=>{
   if(t.dataset.k){S[t.dataset.k]=t.dataset.v;render()}
   else if(t.dataset.open&&all().find(p=>p.id===t.dataset.open)?.heavy&&!t.dataset.ok){$('warnGo').dataset.open=t.dataset.open;$('warnGo').dataset.ok='1';$('warnDlg').classList.remove('hide');$('warnGo').focus()}
   else if(t.dataset.open){$('warnDlg').classList.add('hide');S={...S,view:'play',id:t.dataset.open,log:[],hints:0,revealed:false,solved:false};if(!sample)S.mode='host';render();scrollTo({top:$('playView').offsetTop-8})}
-  else if(t.dataset.del){custom=custom.filter(p=>p.id!==t.dataset.del);saveCustom();render()}
   else if(t.dataset.v&&t.closest('#hostBtns'))hostAnswer(t.dataset.v);
 });
 $('back').onclick=()=>{S.view='list';render()};
@@ -425,15 +434,23 @@ $('gSend').onclick=sendGuess;
 $('gRight').onclick=()=>finishGuess($('g').value.trim(),'정답','진행자 판정');
 $('gWrong').onclick=()=>finishGuess($('g').value.trim(),'아님','진행자 판정');
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeDlg();$('warnDlg').classList.add('hide')}});
-$('makeForm').addEventListener('submit',e=>{
+$('makeForm').addEventListener('submit',async e=>{
   e.preventDefault();
-  const p={id:'c'+Date.now(),custom:true,title:$('mTitle').value.trim(),story:$('mStory').value.trim(),answer:$('mAnswer').value.trim(),level:$('mLevel').value,mood:$('mMood').value,hints:[]};
-  if(!p.title||!p.story||!p.answer)return;
-  custom.push(p);saveCustom();e.target.reset();S.mood='내 문제';S.lv='전체';render();
+  const body={title:$('mTitle').value.trim(),story:$('mStory').value.trim(),answer:$('mAnswer').value.trim(),level:$('mLevel').value,mood:$('mMood').value,hints:[$('mHint1').value.trim(),$('mHint2').value.trim()].filter(Boolean),author:$('mAuthor').value.trim()};
+  if(!body.title||!body.story||!body.answer)return;
+  $('mSend').disabled=true;$('mMsg').textContent='보내는 중…';
+  try{
+    const r=await fetch('/api/puzzles',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(r.ok){e.target.reset();$('mMsg').textContent='보냈어요! 운영자가 확인한 뒤 목록에 올라가요.'}
+    else $('mMsg').textContent=j.error==='rate_limited'?'너무 자주 보냈어요. 잠시 후 다시 시도해 주세요.':j.error==='no_db'?'아직 문제 보내기를 준비 중이에요.':j.error==='full'?'검토 대기 중인 문제가 너무 많아요. 나중에 다시 보내 주세요.':'보내지 못했어요. 입력한 내용을 확인해 주세요.';
+  }catch(err){$('mMsg').textContent='보내지 못했어요. 인터넷 연결을 확인해 주세요.'}
+  $('mSend').disabled=false;
 });
 
 try{const d=JSON.parse(sessionStorage.getItem('stsoup-state')||'null');if(d)S={...S,...d,log:(d.log||[]).filter(x=>x.v!=='…')}}catch(e){}
 render();
+loadCommunity();
 setInterval(()=>{try{sessionStorage.setItem('stsoup-state',JSON.stringify(S))}catch(e){}},2000);
 }
 </script>

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>문제 승인 · 바다거북 수프</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sea:#0c3a40;--deep:#072529;--foam:#a8ecd9;--ink:#eef8f5;--mute:#a9c9c4;--coral:#ff7a59;--line:#1f5a60;--card:#0f454c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif}
+h1,h2,h3{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header{background:var(--sea);padding:28px 0}
+header h1{font-size:clamp(32px,6vw,44px);color:var(--foam)}
+header p{color:var(--mute);margin:8px 0 0}
+main{padding:28px 0 60px;display:grid;gap:28px}
+button,input{font:inherit;font-size:16px}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 18px;background:var(--foam);color:#06302f;font-weight:700}
+button.ghost{background:transparent;color:var(--foam);border:1.5px solid var(--line)}
+button.no{background:var(--coral);color:#2a0d05}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+input{width:100%;background:var(--deep);color:var(--ink);border:1.5px solid var(--line);border-radius:12px;padding:10px 14px}
+form.login{display:flex;gap:8px;max-width:520px}
+.bar{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.bar h2{font-size:30px}
+.count{color:var(--mute)}
+.list{display:grid;gap:14px}
+.item{background:var(--card);border-radius:18px;padding:18px;display:grid;gap:10px}
+.item h3{font-size:24px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+.tag{padding:2px 10px;border-radius:999px;background:var(--deep);color:var(--foam)}
+.label{font-size:13px;color:var(--mute);margin-bottom:2px}
+.box{background:var(--deep);border-radius:12px;padding:10px 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.box.ans{border-left:4px solid var(--coral)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.empty{color:var(--mute)}
+.msg{color:var(--mute);min-height:1.6em;margin:8px 0 0}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>문제 승인</h1>
+  <p>사람들이 보낸 문제를 확인하고, 승인하면 사이트의 “모두의 문제”에 올라가요. <a href="/" style="color:var(--foam)">게임으로 돌아가기</a></p>
+</div></header>
+<main class="wrap">
+  <section id="loginView">
+    <form class="login" id="loginForm">
+      <input type="password" id="pw" autocomplete="current-password" placeholder="관리자 비밀번호" aria-label="관리자 비밀번호" required>
+      <button>들어가기</button>
+    </form>
+    <p class="msg" id="loginMsg" role="status"></p>
+  </section>
+
+  <section id="adminView" class="hide">
+    <div class="bar"><h2>승인 대기</h2><span class="count" id="pCount"></span></div>
+    <div class="list" id="pending"></div>
+    <div class="bar" style="margin-top:28px"><h2>올라간 문제</h2><span class="count" id="aCount"></span></div>
+    <div class="list" id="approved"></div>
+    <p style="margin-top:24px"><button class="ghost" id="refresh">새로고침</button> <button class="ghost" id="logout">나가기</button></p>
+    <p class="msg" id="adminMsg" role="status"></p>
+  </section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let key='';
+try{key=sessionStorage.getItem('stsoup-admin')||''}catch(e){}
+
+async function api(method,body){
+  const r=await fetch('/api/admin',{method,headers:{'content-type':'application/json','x-admin-key':key},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw{status:r.status,code:j.error};
+  return j;
+}
+const when=t=>t?new Date(t).toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'}):'';
+function card(p,mode){
+  return `<article class="item">
+    <div class="tags"><span class="tag">${esc(p.level)}</span><span class="tag">${esc(p.mood)}</span>${p.author?`<span class="tag">만든 사람 · ${esc(p.author)}</span>`:''}<span class="tag">${esc(when(p.createdAt))}</span></div>
+    <h3>${esc(p.title)}</h3>
+    <div><div class="label">문제</div><div class="box">${esc(p.story)}</div></div>
+    <div><div class="label">진상</div><div class="box ans">${esc(p.answer)}</div></div>
+    ${(p.hints||[]).length?`<div><div class="label">힌트</div><div class="box">${(p.hints||[]).map((h,i)=>`${i+1}. ${esc(h)}`).join('\n')}</div></div>`:''}
+    <div class="actions">${mode==='pending'
+      ?`<button data-a="approve" data-id="${esc(p.id)}">승인하고 올리기</button><button class="no" data-a="reject" data-id="${esc(p.id)}">거절</button>`
+      :`<button class="ghost" data-a="delete" data-id="${esc(p.id)}">목록에서 내리기</button>`}</div>
+  </article>`;
+}
+async function load(){
+  $('adminMsg').textContent='불러오는 중…';
+  try{
+    const j=await api('GET');
+    $('loginView').classList.add('hide');$('adminView').classList.remove('hide');
+    $('pending').innerHTML=j.pending.length?j.pending.map(p=>card(p,'pending')).join(''):'<p class="empty">대기 중인 문제가 없어요.</p>';
+    $('approved').innerHTML=j.approved.length?j.approved.map(p=>card(p,'approved')).join(''):'<p class="empty">아직 올라간 문제가 없어요.</p>';
+    $('pCount').textContent=`${j.pending.length}개`;$('aCount').textContent=`${j.approved.length}개`;
+    $('adminMsg').textContent='';
+  }catch(e){fail(e)}
+}
+function fail(e){
+  const m=e.code==='unauthorized'?'비밀번호가 맞지 않아요.':e.code==='rate_limited'?'실패가 너무 많아요. 10분 뒤에 다시 시도해 주세요.':e.code==='no_admin_password'?'Vercel에 ADMIN_PASSWORD(8자 이상)가 아직 설정되지 않았어요.':e.code==='no_db'?'데이터베이스가 아직 연결되지 않았어요.':'문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
+  if(e.code==='unauthorized'){key='';try{sessionStorage.removeItem('stsoup-admin')}catch(_){};$('adminView').classList.add('hide');$('loginView').classList.remove('hide');$('loginMsg').textContent=m}
+  else{($('adminView').classList.contains('hide')?$('loginMsg'):$('adminMsg')).textContent=m}
+}
+$('loginForm').addEventListener('submit',e=>{
+  e.preventDefault();key=$('pw').value;$('pw').value='';
+  try{sessionStorage.setItem('stsoup-admin',key)}catch(_){}
+  $('loginMsg').textContent='확인 중…';load();
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-a]');if(!b)return;
+  b.disabled=true;
+  try{await api('POST',{action:b.dataset.a,id:b.dataset.id});await load()}catch(err){b.disabled=false;fail(err)}
+});
+$('refresh').onclick=load;
+$('logout').onclick=()=>{key='';try{sessionStorage.removeItem('stsoup-admin')}catch(_){};$('adminView').classList.add('hide');$('loginView').classList.remove('hide');$('loginMsg').textContent=''};
+if(key)load();
+}
+</script>
+</body>
+</html>
