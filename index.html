@@ -114,8 +114,8 @@ main{padding:32px 0 48px}
 .rate i{display:block;background:var(--foam)}
 .dist{display:grid;gap:6px}
 .dist div{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px}
-.dist .bar{display:block;height:12px;border-radius:6px;background:var(--deep)}
-.dist .bar i{display:block;height:100%;border-radius:6px;background:var(--foam)}
+.dist .track{display:block;height:12px;border-radius:6px;background:var(--deep)}
+.dist .track i{display:block;height:100%;border-radius:6px;background:var(--foam)}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 @media(max-width:420px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -481,7 +481,7 @@ async function openStats(id){
     ${ended?`<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span>끝까지 푼 게임 중 정답률</span><b>${pct}%</b></div>
       <div class="rate" role="img" aria-label="정답 ${solved}, 포기 ${gaveup}"><i style="width:${pct}%"></i></div>
       <div class="legend" style="margin-top:6px"><span><i style="background:var(--foam)"></i>정답 ${solved}</span><span><i style="background:var(--coral)"></i>포기 ${gaveup}</span></div></div>`:''}
-    ${solved?`<div style="margin-top:16px"><div style="font-size:14px;margin-bottom:8px">맞힌 사람들의 질문 수</div><div class="dist">${dist.map(([l,k])=>`<div><span>${l}</span><span class="bar"><i style="width:${n(k)/maxB*100}%"></i></span><span>${n(k)}명</span></div>`).join('')}</div></div>`:''}
+    ${solved?`<div style="margin-top:16px"><div style="font-size:14px;margin-bottom:8px">맞힌 사람들의 질문 수</div><div class="dist">${dist.map(([l,k])=>`<div><span>${l}</span><span class="track"><i style="width:${n(k)/maxB*100}%"></i></span><span>${n(k)}명</span></div>`).join('')}</div></div>`:''}
     <p class="note" style="margin-top:14px">도중에 그만둔 게임 ${quit} · 오답 제출 ${n('wrong')}번</p>`;
 }
 $('sClose').onclick=()=>$('statsDlg').classList.add('hide');
