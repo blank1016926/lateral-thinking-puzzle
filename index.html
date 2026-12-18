@@ -27,7 +27,7 @@ input,textarea,select{width:100%;background:var(--deep);color:var(--ink);border:
 
 <style>
 header{background:var(--sea)}
-.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center;padding:40px 0 32px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center;padding-block:40px 32px}
 .hero h1{font-size:clamp(40px,7vw,64px);color:var(--foam)}
 .hero p{color:var(--mute);max-width:34em;margin:14px 0 22px}
 .steps{display:grid;gap:10px;margin:0;padding:0;list-style:none}
@@ -182,7 +182,7 @@ details.secret summary{cursor:pointer;color:var(--foam);min-height:28px}
         <div class="log" id="log" aria-live="polite"></div>
         <div class="solved hide" id="solvedMsg"></div>
         <form class="ask" id="askForm">
-          <input id="q" maxlength="200" autocomplete="off" placeholder="예/아니오로 답할 수 있는 질문을 써 보세요" aria-label="질문">
+          <input id="q" maxlength="200" autocomplete="off" placeholder="예/아니오 질문을 써 보세요" aria-label="질문">
           <button id="askBtn">질문</button>
         </form>
         <div class="hostBtns hide" id="hostBtns">
